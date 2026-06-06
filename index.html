@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dự đoán giá bất động sản</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; border-radius: 12px; padding: 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #333; margin-bottom: 30px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group.full { grid-column: 1 / -1; }
+        label { font-weight: 600; margin-bottom: 6px; color: #555; font-size: 14px; }
+        input, select { padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; transition: border-color 0.2s; }
+        input:focus, select:focus { outline: none; border-color: #4285f4; }
+        button { grid-column: 1 / -1; padding: 14px 28px; background: #4285f4; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background 0.2s; margin-top: 10px; }
+        button:hover { background: #3367d6; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .result { margin-top: 30px; padding: 20px; background: #e8f5e9; border-radius: 8px; display: none; }
+        .result.show { display: block; }
+        .result h3 { color: #2e7d32; margin-bottom: 15px; text-align: center; }
+        .price { font-size: 32px; font-weight: 700; color: #1b5e20; text-align: center; margin: 15px 0; }
+        .range { text-align: center; color: #666; font-size: 14px; margin-bottom: 15px; }
+        .model-preds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+        .model-pred { text-align: center; padding: 10px; background: white; border-radius: 8px; }
+        .model-pred .label { font-size: 12px; color: #888; }
+        .model-pred .value { font-size: 16px; font-weight: 600; color: #333; }
+        .error { background: #ffebee; color: #c62828; padding: 15px; border-radius: 8px; text-align: center; margin-top: 20px; display: none; }
+        .loading { text-align: center; color: #666; margin-top: 20px; display: none; }
+        @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } .model-preds { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏠 Dự đoán giá BĐS Hà Nội</h1>
+        <form id="predictForm">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Diện tích (m²)</label>
+                    <input type="number" name="area_m2" value="85" step="0.1" required>
+                </div>
+                <div class="form-group">
+                    <label>Số phòng ngủ</label>
+                    <input type="number" name="bedroom_count" value="2" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>Số phòng tắm</label>
+                    <input type="number" name="bathroom_count" value="2" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>Số tầng</label>
+                    <input type="number" name="floor_count" value="5" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>Mặt tiền (m)</label>
+                    <input type="number" name="frontage_width" value="4.5" step="0.1" required>
+                </div>
+                <div class="form-group">
+                    <label>Loại BĐS</label>
+                    <select name="property_type_group" required>
+                        <option value="Chung cư">Chung cư</option>
+                        <option value="Nhà mặt phố">Nhà mặt phố</option>
+                        <option value="Đất">Đất</option>
+                        <option value="Biệt thự/Liền kề">Biệt thự/Liền kề</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Quận</label>
+                    <select name="district_raw" required>
+                        <option value="Cầu Giấy">Cầu Giấy</option>
+                        <option value="Ba Đình">Ba Đình</option>
+                        <option value="Đống Đa">Đống Đa</option>
+                        <option value="Hoàn Kiếm">Hoàn Kiếm</option>
+                        <option value="Hai Bà Trưng">Hai Bà Trưng</option>
+                        <option value="Thanh Xuân">Thanh Xuân</option>
+                        <option value="Tây Hồ">Tây Hồ</option>
+                        <option value="Hoàng Mai">Hoàng Mai</option>
+                        <option value="Từ Liêm">Từ Liêm</option>
+                        <option value="Long Biên">Long Biên</option>
+                        <option value="Hà Đông">Hà Đông</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Loại người bán</label>
+                    <select name="seller_type" required>
+                        <option value="Chính chủ">Chính chủ</option>
+                        <option value="Chủ đầu tư">Chủ đầu tư</option>
+                        <option value="Môi giới">Môi giới</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Nội thất</label>
+                    <select name="furniture_level" required>
+                        <option value="Đầy đủ">Đầy đủ</option>
+                        <option value="Cơ bản">Cơ bản</option>
+                        <option value="Trống">Trống</option>
+                        <option value="Không rõ">Không rõ</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Hướng</label>
+                    <select name="direction" required>
+                        <option value="Đông">Đông</option>
+                        <option value="Tây">Tây</option>
+                        <option value="Nam">Nam</option>
+                        <option value="Bắc">Bắc</option>
+                        <option value="Đông Nam">Đông Nam</option>
+                        <option value="Tây Nam">Tây Nam</option>
+                        <option value="Đông Bắc">Đông Bắc</option>
+                        <option value="Tây Bắc">Tây Bắc</option>
+                        <option value="unknown">Không rõ</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Lối vào ô tô</label>
+                    <select name="car_access_type" required>
+                        <option value="Hẻm">Hẻm</option>
+                        <option value="Mặt phố">Mặt phố</option>
+                        <option value="Không có">Không có</option>
+                    </select>
+                </div>
+                <div class="form-group full" style="display:flex;flex-direction:row;gap:20px;flex-wrap:wrap;">
+                    <label style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="has_red_pink_book" checked style="width:auto;"> Sổ đỏ/hồng
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="has_security_flag" checked style="width:auto;"> An ninh
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="has_educated_community_flag" style="width:auto;"> Khu tri thức
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="has_residential_area_flag" checked style="width:auto;"> Khu dân cư
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="has_subdivision_flag" style="width:auto;"> Phân lô
+                    </label>
+                </div>
+                <button type="submit" id="submitBtn">🔮 Dự đoán giá</button>
+            </div>
+        </form>
+        <div class="loading" id="loading">Đang dự đoán...</div>
+        <div class="error" id="error"></div>
+        <div class="result" id="result">
+            <h3>💰 Giá dự đoán</h3>
+            <div class="price" id="predictedPrice"></div>
+            <div class="range" id="priceRange"></div>
+            <div class="model-preds">
+                <div class="model-pred"><div class="label">LightGBM</div><div class="value" id="predLgb"></div></div>
+                <div class="model-pred"><div class="label">XGBoost</div><div class="value" id="predXgb"></div></div>
+                <div class="model-pred"><div class="label">CatBoost</div><div class="value" id="predCat"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Thay URL này bằng URL Cloud Run của bạn
+        const API_URL = 'http://localhost:8080';
+
+        document.getElementById('predictForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const submitBtn = document.getElementById('submitBtn');
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const error = document.getElementById('error');
+            
+            // Hide previous results
+            result.classList.remove('show');
+            error.style.display = 'none';
+            loading.style.display = 'block';
+            submitBtn.disabled = true;
+
+            // Gather form data
+            const formData = new FormData(this);
+            const data = {};
+            for (const [key, value] of formData.entries()) {
+                if (value === 'on') data[key] = true;
+                else if (value === 'off') data[key] = false;
+                else if (!isNaN(value) && value !== '') data[key] = parseFloat(value);
+                else data[key] = value;
+            }
+
+            // Set boolean fields properly
+            const boolFields = ['has_red_pink_book', 'has_security_flag', 'has_educated_community_flag', 'has_residential_area_flag', 'has_subdivision_flag'];
+            boolFields.forEach(field => {
+                data[field] = formData.get(field) === 'on';
+            });
+
+            try {
+                const response = await fetch(API_URL + '/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                if (!response.ok) throw new Error('Lỗi: ' + response.statusText);
+                
+                const result_data = await response.json();
+                
+                // Format price
+                const formatVND = (n) => n.toLocaleString('vi-VN') + ' ₫';
+                
+                document.getElementById('predictedPrice').textContent = formatVND(result_data.predicted_price_vnd);
+                document.getElementById('priceRange').textContent = 
+                    `Khoảng: ${formatVND(result_data.price_range.low)} - ${formatVND(result_data.price_range.high)}`;
+                document.getElementById('predLgb').textContent = formatVND(result_data.model_predictions.lightgbm);
+                document.getElementById('predXgb').textContent = formatVND(result_data.model_predictions.xgboost);
+                document.getElementById('predCat').textContent = formatVND(result_data.model_predictions.catboost);
+                
+                result.classList.add('show');
+            } catch (err) {
+                error.textContent = 'Lỗi: ' + err.message;
+                error.style.display = 'block';
+            } finally {
+                loading.style.display = 'none';
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

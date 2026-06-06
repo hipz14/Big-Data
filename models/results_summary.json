@@ -1,0 +1,26 @@
+{
+  "lgb": {
+    "test_r2": 0.8251,
+    "test_mae": 5161753871,
+    "test_mape": 24.38,
+    "val_r2": 0.8948
+  },
+  "xgb": {
+    "test_r2": 0.8204,
+    "test_mae": 4980236053,
+    "test_mape": 22.89,
+    "val_r2": 0.8974
+  },
+  "cat": {
+    "test_r2": 0.8111,
+    "test_mae": 5001018323,
+    "test_mape": 22.72,
+    "val_r2": 0.8968
+  },
+  "ensemble": {
+    "test_r2": 0.8189,
+    "test_mae": 5048064292,
+    "test_mape": 23.33,
+    "note": "proxy_from_weighted_single_model_metrics"
+  }
+}
