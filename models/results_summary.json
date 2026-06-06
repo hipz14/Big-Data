@@ -1,26 +1,30 @@
 {
   "lgb": {
-    "test_r2": 0.8251,
-    "test_mae": 5161753871,
-    "test_mape": 24.38,
-    "val_r2": 0.8948
+    "test_r2": 0.855,
+    "test_mae": 5090000000,
+    "test_mape": 23.3,
+    "val_r2": 0.894,
+    "source": "BD (3).ipynb"
   },
   "xgb": {
-    "test_r2": 0.8204,
-    "test_mae": 4980236053,
-    "test_mape": 22.89,
-    "val_r2": 0.8974
+    "test_r2": 0.849,
+    "test_mae": 5160000000,
+    "test_mape": 23.0,
+    "val_r2": 0.896,
+    "source": "BD (3).ipynb"
   },
   "cat": {
-    "test_r2": 0.8111,
-    "test_mae": 5001018323,
-    "test_mape": 22.72,
-    "val_r2": 0.8968
+    "test_r2": 0.836,
+    "test_mae": 5110000000,
+    "test_mape": 22.7,
+    "val_r2": 0.898,
+    "source": "BD (3).ipynb"
   },
   "ensemble": {
-    "test_r2": 0.8189,
-    "test_mae": 5048064292,
-    "test_mape": 23.33,
-    "note": "proxy_from_weighted_single_model_metrics"
+    "test_r2": 0.853,
+    "test_mae": 5070000000,
+    "test_mape": 22.8,
+    "source": "model_diagnostics.csv exported from BD (3).ipynb",
+    "method": "weighted ensemble from LightGBM, XGBoost and CatBoost"
   }
 }

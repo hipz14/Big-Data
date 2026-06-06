@@ -5,6 +5,11 @@ import joblib
 import numpy as np
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
+PROJECT_DIR = os.path.dirname(__file__)
+TEST_EVAL_SUBSET_CANDIDATES = [
+    os.path.join(PROJECT_DIR, "test_eval_subset.npz"),
+    os.path.join(MODEL_DIR, "test_eval_subset.npz"),
+]
 
 DISTRICT_TIER_MAP = {
     "Hoàn Kiếm": "inner",
@@ -304,17 +309,44 @@ def get_ensemble_weights() -> dict[str, float]:
     return {name: raw[name] / total_w for name in raw}
 
 
+def get_test_eval_subset_path() -> str | None:
+    for path in TEST_EVAL_SUBSET_CANDIDATES:
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def load_test_eval_subset() -> tuple[np.ndarray, np.ndarray] | None:
+    subset_path = get_test_eval_subset_path()
+    if not subset_path:
+        return None
+
+    data = np.load(subset_path, allow_pickle=True)
+    X = np.asarray(data["X"], dtype=float)
+    if "y_log" in data:
+        y_log = np.asarray(data["y_log"], dtype=float)
+    elif "y" in data:
+        y = np.asarray(data["y"], dtype=float)
+        y_log = np.log1p(y) if float(np.nanmedian(y)) > 1000 else y
+    else:
+        raise KeyError("test_eval_subset.npz must contain either 'y_log' or 'y'.")
+
+    if X.shape[1] != len(features_list):
+        raise ValueError(
+            f"test_eval_subset.npz has {X.shape[1]} features, expected {len(features_list)}."
+        )
+    return X, y_log
+
+
 def compute_ensemble_test_metrics() -> dict | None:
     """Evaluate weighted ensemble on saved test subset if artifact exists."""
-    subset_path = os.path.join(MODEL_DIR, "test_eval_subset.npz")
-    if not os.path.exists(subset_path):
+    subset = load_test_eval_subset()
+    if subset is None:
         return None
 
     from sklearn.metrics import mean_absolute_error, r2_score
 
-    data = np.load(subset_path)
-    X = data["X"]
-    y_log = data["y_log"]
+    X, y_log = subset
     weights = get_ensemble_weights()
 
     ensemble_pred = np.zeros(len(y_log))

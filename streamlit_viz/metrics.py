@@ -41,14 +41,13 @@ def _weighted_proxy_metrics(results: dict) -> dict:
 def get_ensemble_status() -> dict:
     """Phân biệt ensemble test thật và ước lượng proxy."""
     results = load_results_summary()
-    computed = compute_ensemble_test_metrics()
-
-    if computed:
-        return {"source": "test_subset", "metrics": computed, "is_true_ensemble": True, "is_proxy": False}
-
     json_ensemble = results.get("ensemble")
     if json_ensemble and not is_proxy_ensemble_block(json_ensemble):
         return {"source": "json", "metrics": json_ensemble, "is_true_ensemble": True, "is_proxy": False}
+
+    computed = compute_ensemble_test_metrics()
+    if computed:
+        return {"source": "test_subset", "metrics": computed, "is_true_ensemble": True, "is_proxy": False}
 
     if json_ensemble and is_proxy_ensemble_block(json_ensemble):
         return {"source": "json_proxy", "metrics": json_ensemble, "is_true_ensemble": False, "is_proxy": True}
@@ -104,10 +103,11 @@ def get_results_for_charts() -> dict:
             "test_mape": summary["ensemble_mape"],
         }
 
-    merged["proxy_weighted"] = {
-        "test_r2": round(summary["r2_proxy"], 4),
-        "test_mape": round(summary["mape_proxy"], 2),
-    }
+    if not summary["has_true_ensemble"]:
+        merged["proxy_weighted"] = {
+            "test_r2": round(summary["r2_proxy"], 4),
+            "test_mape": round(summary["mape_proxy"], 2),
+        }
     return merged
 
 

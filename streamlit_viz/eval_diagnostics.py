@@ -1,25 +1,51 @@
-import os
-
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.metrics import mean_absolute_error, r2_score
 
-from real_estate_inference import MODEL_DIR, features_list, get_ensemble_weights, label_encoders, models
+from real_estate_inference import (
+    MODEL_DIR,
+    PROJECT_DIR,
+    features_list,
+    get_ensemble_weights,
+    get_test_eval_subset_path,
+    label_encoders,
+    load_test_eval_subset,
+    models,
+)
 from streamlit_viz.charts import apply_chart_style
+from streamlit_viz.metrics import get_quality_summary
 from streamlit_viz.ui_options import display_label
 
-SUBSET_PATH = os.path.join(MODEL_DIR, "test_eval_subset.npz")
+
+DIAGNOSTIC_MISMATCH_MESSAGE = (
+    "Artifact `test_eval_subset.npz` hiện không khớp kết quả ensemble trong `BD (3).ipynb`. "
+    "Nếu vẽ tiếp sẽ tạo biểu đồ sai lệch so với notebook."
+)
+
+DIAGNOSTIC_CSV_CANDIDATES = [
+    f"{PROJECT_DIR}/model_diagnostics.csv",
+    f"{MODEL_DIR}/model_diagnostics.csv",
+]
 
 
 @st.cache_data(show_spinner=False)
 def load_test_eval_frame() -> pd.DataFrame | None:
-    if not os.path.exists(SUBSET_PATH):
+    csv_df = _load_notebook_diagnostics_csv()
+    if csv_df is not None:
+        return csv_df
+
+    subset_path = get_test_eval_subset_path()
+    if not subset_path:
         return None
 
-    data = np.load(SUBSET_PATH)
-    X = data["X"]
-    y_true = np.expm1(data["y_log"])
+    subset = load_test_eval_subset()
+    if subset is None:
+        return None
+
+    X, y_log = subset
+    y_true = np.expm1(y_log)
     weights = get_ensemble_weights()
 
     ensemble_pred = np.zeros(len(y_true))
@@ -30,6 +56,18 @@ def load_test_eval_frame() -> pd.DataFrame | None:
     residual = y_true - ensemble_pred
     pct_error = np.abs(residual / y_true) * 100
 
+    expected = get_quality_summary()
+    actual_r2 = float(r2_score(y_true, ensemble_pred))
+    actual_mape = float(np.mean(pct_error))
+    actual_mae = float(mean_absolute_error(y_true, ensemble_pred))
+    if expected["has_true_ensemble"] and (
+        abs(actual_r2 - expected["ensemble_r2"]) > 0.02
+        or abs(actual_mape - expected["ensemble_mape"]) > 2.0
+        or abs(actual_mae - expected["ensemble_mae"]) / max(expected["ensemble_mae"], 1) > 0.25
+    ):
+        return None
+
+    data = np.load(subset_path, allow_pickle=True)
     if "district_raw" in data and "property_type_group" in data:
         districts = data["district_raw"].astype(str)
         property_types = data["property_type_group"].astype(str)
@@ -38,8 +76,8 @@ def load_test_eval_frame() -> pd.DataFrame | None:
         type_idx = features_list.index("property_type_group")
         district_codes = X[:, district_idx].astype(int)
         type_codes = X[:, type_idx].astype(int)
-        districts = label_encoders["district_raw"].inverse_transform(district_codes)
-        property_types = label_encoders["property_type_group"].inverse_transform(type_codes)
+        districts = _safe_inverse_transform("district_raw", district_codes, "district")
+        property_types = _safe_inverse_transform("property_type_group", type_codes, "type")
 
     return pd.DataFrame(
         {
@@ -51,6 +89,36 @@ def load_test_eval_frame() -> pd.DataFrame | None:
             "property_type": [display_label(str(p)) for p in property_types],
         }
     )
+
+
+def _load_notebook_diagnostics_csv() -> pd.DataFrame | None:
+    for path in DIAGNOSTIC_CSV_CANDIDATES:
+        try:
+            df = pd.read_csv(path)
+        except FileNotFoundError:
+            continue
+
+        required = {"actual", "predicted", "residual", "pct_error", "district", "property_type"}
+        if not required.issubset(df.columns):
+            continue
+
+        out = df[list(required)].copy()
+        for col in ["actual", "predicted", "residual", "pct_error"]:
+            out[col] = pd.to_numeric(out[col], errors="coerce")
+        out = out.dropna(subset=["actual", "predicted", "residual", "pct_error"])
+        out["district"] = out["district"].astype(str).map(display_label)
+        out["property_type"] = out["property_type"].astype(str).map(display_label)
+        return out
+
+    return None
+
+
+def _safe_inverse_transform(col: str, codes: np.ndarray, prefix: str) -> np.ndarray:
+    encoder = label_encoders[col]
+    valid_codes = set(range(len(encoder.classes_)))
+    if set(codes.tolist()).issubset(valid_codes):
+        return encoder.inverse_transform(codes)
+    return np.array([f"{prefix} {code}" for code in codes], dtype=str)
 
 
 def build_pred_vs_actual_figure(df: pd.DataFrame) -> go.Figure:

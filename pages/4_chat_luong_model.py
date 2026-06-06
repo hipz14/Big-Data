@@ -1,5 +1,6 @@
 import streamlit as st
 
+from streamlit_viz.charts import build_mape_figure, build_r2_figure
 from streamlit_viz.copy import (
     QUALITY_DIAGNOSTICS_HEADER,
     QUALITY_DIAGNOSTICS_MISSING,
@@ -9,9 +10,14 @@ from streamlit_viz.copy import (
     QUALITY_TABLE_HEADER,
     QUALITY_TITLE,
 )
-from streamlit_viz.eval_diagnostics import build_pred_vs_actual_figure, load_test_eval_frame
+from streamlit_viz.eval_diagnostics import (
+    build_group_mape_figure,
+    build_pred_vs_actual_figure,
+    build_residual_hist_figure,
+    load_test_eval_frame,
+)
 from streamlit_viz.layout import page_header, render_missing_ensemble_banner, render_proxy_ensemble_notice
-from streamlit_viz.metrics import get_model_comparison_table, get_quality_summary
+from streamlit_viz.metrics import get_model_comparison_table, get_quality_summary, get_results_for_charts
 
 page_header(QUALITY_TITLE, QUALITY_SUBTITLE)
 
@@ -45,12 +51,36 @@ else:
         )
     )
 
+chart_col1, chart_col2 = st.columns(2)
+quality_chart_results = get_results_for_charts()
+with chart_col1:
+    st.plotly_chart(build_r2_figure(quality_chart_results), use_container_width=True)
+with chart_col2:
+    st.plotly_chart(build_mape_figure(quality_chart_results), use_container_width=True)
+
 st.subheader(QUALITY_TABLE_HEADER)
 st.dataframe(get_model_comparison_table(), use_container_width=True, hide_index=True)
 
 eval_df = load_test_eval_frame()
-with st.expander(QUALITY_DIAGNOSTICS_HEADER, expanded=False):
-    if eval_df is None:
+if eval_df is not None:
+    with st.expander(QUALITY_DIAGNOSTICS_HEADER, expanded=False):
+        tab_scatter, tab_error, tab_district, tab_type = st.tabs(
+            ["Dự đoán vs thực tế", "Phân phối sai số", "MAPE theo quận", "MAPE theo loại"]
+        )
+        with tab_scatter:
+            st.plotly_chart(build_pred_vs_actual_figure(eval_df), use_container_width=True)
+        with tab_error:
+            st.plotly_chart(build_residual_hist_figure(eval_df), use_container_width=True)
+        with tab_district:
+            st.plotly_chart(
+                build_group_mape_figure(eval_df, "district", "MAPE trung bình theo quận"),
+                use_container_width=True,
+            )
+        with tab_type:
+            st.plotly_chart(
+                build_group_mape_figure(eval_df, "property_type", "MAPE trung bình theo loại BĐS"),
+                use_container_width=True,
+            )
+elif not summary["has_true_ensemble"]:
+    with st.expander(QUALITY_DIAGNOSTICS_HEADER, expanded=False):
         st.info(QUALITY_DIAGNOSTICS_MISSING)
-    else:
-        st.plotly_chart(build_pred_vs_actual_figure(eval_df), use_container_width=True)

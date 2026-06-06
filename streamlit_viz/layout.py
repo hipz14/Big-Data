@@ -3,7 +3,7 @@ import os
 
 import streamlit as st
 
-from real_estate_inference import MODEL_DIR, label_encoders
+from real_estate_inference import MODEL_DIR, get_test_eval_subset_path, label_encoders
 from streamlit_viz.copy import (
     ARTIFACT_MISSING,
     ARTIFACT_OK,
@@ -62,7 +62,7 @@ def check_viz_artifacts() -> dict[str, bool]:
         "proxy_ensemble_metrics": status["is_proxy"],
         "json_ensemble": has_json_ensemble,
         "json_proxy": has_json_proxy,
-        "test_subset": os.path.exists(os.path.join(MODEL_DIR, "test_eval_subset.npz")),
+        "test_subset": get_test_eval_subset_path() is not None,
         "label_encoders": bool(label_encoders),
     }
 
